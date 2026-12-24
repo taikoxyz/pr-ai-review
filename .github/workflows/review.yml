@@ -1,0 +1,83 @@
+name: AI review
+
+# Called by the other repositories. The organization variable AI_REVIEWERS says which AIs review.
+
+on:
+  workflow_call:
+    inputs:
+      reviewers:
+        description: The organization variable AI_REVIEWERS
+        type: string
+        default: ""
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: false
+      OPENAI_API_KEY:
+        required: false
+      DEEPSEEK_API_KEY:
+        required: false
+
+concurrency:
+  # A push replaces the review of the push before it. Comments don't cancel anything: each has its
+  # own group, because every comment on a pull request starts the calling workflow.
+  group: ai-review-${{ github.event_name }}-${{ github.event.comment.id || github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  # SECURITY: decides who may start a review, without access to an API key.
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      number: ${{ steps.plan.outputs.number }}
+      reviewers: ${{ steps.plan.outputs.reviewers }}
+    steps:
+      # The code at the commit of this workflow file. The repository is written out, so that this can
+      # never fall back to the calling repository and run the code of a pull request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: taikoxyz/pr-ai-review
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+
+      - id: plan
+        run: node src/plan.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          AI_REVIEWERS: ${{ inputs.reviewers }}
+
+  review:
+    name: ${{ matrix.reviewer.provider }}
+    needs: plan
+    if: needs.plan.outputs.reviewers != '[]'
+    runs-on: ubuntu-latest
+    # Longer than the 25 minutes that src/providers.mjs gives the model
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        reviewer: ${{ fromJSON(needs.plan.outputs.reviewers) }}
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # SECURITY: the code of the pull request is never checked out. It is only read through the API.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: taikoxyz/pr-ai-review
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+
+      - run: node src/review.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.plan.outputs.number }}
+          PROVIDER: ${{ matrix.reviewer.provider }}
+          MODEL: ${{ matrix.reviewer.model }}
+          # Only the key of this AI
+          API_KEY: ${{ secrets[matrix.reviewer.secret] }}
