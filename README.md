@@ -42,6 +42,7 @@ The review of an `auto` AI ends with a line that tells how to ask the `comment` 
 ## When a review runs
 
 - Only on open pull requests that are ready for review. A draft is never reviewed, not even with a label or `/review`. Marking it as ready starts the `auto` reviews.
+- While a pull request has a merge conflict, GitHub starts no workflow for a push or a label. Resolve the conflict first, or comment `/review`.
 - Pull requests from bots are not reviewed by themselves, only on request.
 - Pull requests from forks are only reviewed with `/review`: GitHub gives their other events no access to the keys.
 - Each AI has one comment on the pull request and updates it.
