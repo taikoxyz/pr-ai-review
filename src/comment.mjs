@@ -18,7 +18,7 @@ export function sanitize(text) {
 export function render({ provider, label, notes = [], body }) {
   return [
     marker(provider),
-    `## <img src="${ICONS}/${provider}.png" width="28" height="28" align="absmiddle" alt=""> AI review: ${label}`,
+    `## <img src="${ICONS}/${provider}.png" width="28" height="28" align="absmiddle" alt=""> ${label} Review`,
     ...notes.map((note) => `> ⚠️ ${note}`),
     BODY,
     ...(body ? [body] : []),

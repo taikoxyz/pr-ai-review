@@ -61,7 +61,7 @@ test("reviews the diff with the full files and the rules of the base branch", as
   assert.doesNotMatch(messages[0].content, /@@ lock @@/);
   assert.equal(gitHub.comments.length, 1);
   const [{ body }] = gitHub.comments;
-  assert.match(body, /^<!-- ai-review:claude -->\n\n## <img [^>]*\/icons\/claude\.png"[^>]*> AI review: Claude/);
+  assert.match(body, /^<!-- ai-review:claude -->\n\n## <img [^>]*\/icons\/claude\.png"[^>]*> Claude Review\n/);
   assert.match(body, /No problems found\./);
   assert.match(body, /Not reviewed: `yarn\.lock \(lock file\)`, `logo\.png/);
   assert.match(body, /commit aaaaaaa · 15 tokens in, 7 out/);
