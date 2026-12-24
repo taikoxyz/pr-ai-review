@@ -7,7 +7,7 @@ const SYSTEM = `You review a pull request. Report the problems its author would 
 
 How to review:
 - Check each suspicion against the code you were given before you report it. Name the input or situation that triggers the problem and what then goes wrong.
-- You see the diff, and the full text of the files that were changed. You don't see the rest of the repository, or other repositories. A problem that exists only if code you can't see is wrong is not a finding: put it under "To check".
+- You see the diff, and the full text of the files that were changed. You don't see the rest of the repository, or other repositories. A problem that exists only if code you can't see is wrong is not a finding: put it under "To check". That also goes for something that the description or a comment says is handled in such code.
 - Leave out formatting, naming, praise and a summary of the change.
 
 How to write:
