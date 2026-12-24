@@ -19,7 +19,7 @@ openai comment <model ID>
 |---|---|
 | provider | `claude`, `openai` or `deepseek` |
 | `auto` | Reviews every push to a pull request, and on request |
-| `comment` | Reviews only on request |
+| `comment` | Reviews only on request: with a label or a comment |
 | `off` | Never reviews |
 | model | The model ID, as the API of the provider names it |
 | `private` | May also see the code of private repositories. Without it, the AI is skipped there. |
@@ -30,15 +30,18 @@ The variable and the secrets must be available to each repository that uses this
 
 ## Asking for a review
 
-Comment on a pull request. This needs write access to the repository.
+**With a label:** set `review:claude`, `review:openai` or `review:deepseek` on the pull request. Each label starts one review. A later push doesn't repeat it; to get another one, remove the label and set it again. On a draft, the label takes effect when the pull request is marked as ready.
+
+**With a comment**, which needs write access to the repository:
 
 - `/review`: every AI that is not `off`
 - `/review claude`: only that one; several names work too
 
 ## When a review runs
 
-- Only on open pull requests that are ready for review. A draft is never reviewed, not even with `/review`. Marking it as ready starts the `auto` reviews.
-- Pull requests from forks and from bots are not reviewed by themselves. `/review` works on them.
+- Only on open pull requests that are ready for review. A draft is never reviewed, not even with a label or `/review`. Marking it as ready starts the `auto` reviews.
+- Pull requests from bots are not reviewed by themselves, only on request.
+- Pull requests from forks are only reviewed with `/review`: GitHub gives their other events no access to the keys.
 - Each AI has one comment on the pull request and updates it.
 - A review is advice. A used-up quota, a wrong key or an outage at the provider gives a warning in the comment and in the run, and the check stays green. The last review stays in the comment.
 
@@ -51,7 +54,7 @@ name: AI review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   issue_comment:
     types: [created]
 
@@ -59,7 +62,10 @@ permissions: {}
 
 jobs:
   ai:
-    if: github.event_name == 'pull_request' || (github.event.issue.pull_request && startsWith(github.event.comment.body, '/review'))
+    if: >-
+      (github.event_name == 'pull_request'
+        && (github.event.action != 'labeled' || startsWith(github.event.label.name, 'review:')))
+      || (github.event.issue.pull_request && startsWith(github.event.comment.body, '/review'))
     permissions:
       contents: read
       pull-requests: write
@@ -72,7 +78,9 @@ jobs:
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 ```
 
-`/review` works once the file is on the default branch.
+Create the labels `review:claude` and `review:openai` in the repository, and `review:deepseek` if you want to repeat its reviews with a label.
+
+`/review` works once the file is on the default branch. The labels work before that, on the pull request that adds the file.
 
 What the AIs should know about the repository goes into `.github/ai-review.md`. It is read from the base branch, so a pull request can't change the rules it is reviewed by.
 

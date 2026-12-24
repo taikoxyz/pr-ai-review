@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { parseCommand, parseReviewers } from "./config.mjs";
 import { GitHubError, append, createGitHub, notice, warning } from "./github.mjs";
 
+const LABEL = "review:";
 const NOTHING = (reason) => ({ reviewers: [], reason });
 
 export async function plan({ eventName, event, config, github }) {
@@ -13,6 +14,15 @@ export async function plan({ eventName, event, config, github }) {
   );
   const done = (result) => ({ problems, ...result });
 
+  // Names after "review:" or /review that match no AI are reported, not ignored.
+  const checkNames = (names, prefix) => {
+    for (const name of names) {
+      if (!allowed.some((r) => r.provider === name)) {
+        problems.push(`${prefix}${name}: no such reviewer is switched on for this repository`);
+      }
+    }
+  };
+
   if (eventName === "pull_request") {
     const pr = event.pull_request;
     if (pr.draft) return done(NOTHING("the pull request is a draft"));
@@ -20,12 +30,22 @@ export async function plan({ eventName, event, config, github }) {
     if (pr.head.repo?.full_name !== pr.base.repo.full_name) {
       return done(NOTHING("the pull request comes from a fork; a maintainer can comment /review"));
     }
-    if (pr.user.type === "Bot") return done(NOTHING("the pull request was opened by a bot"));
-    const selected = allowed.filter((r) => r.mode === "auto");
+    // A label asks for one review: when it is set, or, if that was on a draft, once the pull request
+    // is ready. Not on `opened`: GitHub sends `labeled` as well for a label set at creation.
+    // GitHub lets only people with triage access or more set labels.
+    const labels = { labeled: [event.label], ready_for_review: pr.labels }[event.action] ?? [];
+    const names = labels
+      .filter((label) => label.name.startsWith(LABEL))
+      .map((label) => label.name.slice(LABEL.length));
+    checkNames(names, LABEL);
+    const auto = event.action !== "labeled" && pr.user.type !== "Bot";
+    const selected = allowed.filter(
+      (r) => names.includes(r.provider) || (auto && r.mode === "auto"),
+    );
     return done(
       selected.length
         ? { number: pr.number, reviewers: selected }
-        : NOTHING("no reviewer is set to auto for this repository"),
+        : NOTHING("no reviewer is set to auto or asked for with a label"),
     );
   }
 
@@ -40,11 +60,7 @@ export async function plan({ eventName, event, config, github }) {
     const pr = await github.pull(event.issue.number);
     if (pr.state !== "open") return done(NOTHING("the pull request is not open"));
     if (pr.draft) return done(NOTHING("the pull request is a draft; mark it as ready first"));
-    for (const name of names) {
-      if (!allowed.some((r) => r.provider === name)) {
-        problems.push(`/review ${name}: no such reviewer is switched on for this repository`);
-      }
-    }
+    checkNames(names, "/review ");
     const selected = allowed.filter((r) => !names.length || names.includes(r.provider));
     return done(
       selected.length

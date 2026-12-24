@@ -17,12 +17,6 @@ on:
       DEEPSEEK_API_KEY:
         required: false
 
-concurrency:
-  # A push replaces the review of the push before it. Comments don't cancel anything: each has its
-  # own group, because every comment on a pull request starts the calling workflow.
-  group: ai-review-${{ github.event_name }}-${{ github.event.comment.id || github.event.pull_request.number }}
-  cancel-in-progress: true
-
 permissions: {}
 
 jobs:
@@ -56,6 +50,11 @@ jobs:
     needs: plan
     if: needs.plan.outputs.reviewers != '[]'
     runs-on: ubuntu-latest
+    # One run per AI and pull request. A push replaces the review of the push before it; a label or
+    # a comment waits for the running review.
+    concurrency:
+      group: ai-review-${{ needs.plan.outputs.number }}-${{ matrix.reviewer.provider }}
+      cancel-in-progress: ${{ github.event.action == 'synchronize' }}
     # Longer than the 25 minutes that src/providers.mjs gives the model
     timeout-minutes: 35
     strategy:

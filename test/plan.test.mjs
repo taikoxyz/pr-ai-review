@@ -9,6 +9,7 @@ const pull = (over = {}) => ({
   state: "open",
   draft: false,
   user: { login: "ann", type: "User" },
+  labels: [],
   // The repository itself is a fork of another one, as dao-contracts is
   head: { repo: { full_name: repo, fork: true } },
   base: { repo: { full_name: repo } },
@@ -21,7 +22,10 @@ const run = (eventName, event, { permission = "write", pr = pull(), text = confi
     config: text,
     github: { permission: async () => permission, pull: async () => pr },
   });
-const onPull = (over, extra = {}) => run("pull_request", { pull_request: pull(over), ...extra });
+const onPull = (over, extra = {}) =>
+  run("pull_request", { action: "synchronize", pull_request: pull(over), ...extra });
+const label = (name, over) =>
+  onPull({ labels: [{ name }], ...over }, { action: "labeled", label: { name } });
 const comment = (body, options, extra = {}) =>
   run(
     "issue_comment",
@@ -50,6 +54,33 @@ test("a pull request from a fork, a deleted fork or a bot is not reviewed by its
   assert.deepEqual(names(await onPull({ head: { repo: { full_name: "eve/some-fork" } } })), []);
   assert.deepEqual(names(await onPull({ head: { repo: null } })), []);
   assert.deepEqual(names(await onPull({ user: { login: "x[bot]", type: "Bot" } })), []);
+});
+
+test("a label starts the AI it names, once", async () => {
+  assert.deepEqual(names(await label("review:claude")), ["claude"]);
+  assert.deepEqual(names(await label("review:deepseek")), ["deepseek"]);
+  assert.deepEqual(names(await label("bug")), []);
+  const typo = await label("review:cloude");
+  assert.deepEqual(names(typo), []);
+  assert.equal(typo.problems.length, 1);
+  // Not again on a push, nor on `opened`, which comes together with `labeled`
+  const labels = [{ name: "review:claude" }, { name: "bug" }];
+  for (const action of ["synchronize", "opened", "reopened"]) {
+    assert.deepEqual(names(await onPull({ labels }, { action })), ["deepseek"]);
+  }
+});
+
+test("a label on a draft waits until the pull request is ready", async () => {
+  assert.deepEqual(names(await label("review:claude", { draft: true })), []);
+  const labels = [{ name: "review:claude" }, { name: "review:deepseek" }];
+  const ready = await onPull({ labels }, { action: "ready_for_review" });
+  assert.deepEqual(names(ready), ["deepseek", "claude"]);
+});
+
+test("a label works on a pull request of a bot, but not on one from a fork", async () => {
+  assert.deepEqual(names(await label("review:claude", { user: { type: "Bot" } })), ["claude"]);
+  const head = { repo: { full_name: "eve/some-fork" } };
+  assert.deepEqual(names(await label("review:claude", { head })), []);
 });
 
 test("/review starts everyone, or only those it names", async () => {
