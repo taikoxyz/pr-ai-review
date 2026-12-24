@@ -94,3 +94,5 @@ What the AIs should know about the repository goes into `.github/ai-review.md`. 
 ## Development
 
 Plain Node.js without packages. Run the tests with `node --test`.
+
+`icons/` holds the pictures in the titles of the comments, one `<provider>.png` for each AI. The logos come from [lobehub/lobe-icons](https://github.com/lobehub/lobe-icons) (MIT) and belong to their companies. Don't move or rename the files: comments that are already posted load them from `main`.

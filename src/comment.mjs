@@ -1,5 +1,6 @@
 // One comment per AI on each pull request, updated in place.
 const BODY = "<!-- ai-review:body -->";
+const ICONS = "https://raw.githubusercontent.com/taikoxyz/pr-ai-review/main/icons";
 const MAX_REVIEW = 60_000; // GitHub allows 65,536 characters
 
 export const marker = (provider) => `<!-- ai-review:${provider} -->`;
@@ -17,7 +18,7 @@ export function sanitize(text) {
 export function render({ provider, label, notes = [], body }) {
   return [
     marker(provider),
-    `## AI review: ${label}`,
+    `## <img src="${ICONS}/${provider}.png" width="28" height="28" align="absmiddle" alt=""> AI review: ${label}`,
     ...notes.map((note) => `> ⚠️ ${note}`),
     BODY,
     ...(body ? [body] : []),
