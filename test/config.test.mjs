@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
-import { parseCommand, parseReviewers } from "../src/config.mjs";
+import { parseCommand, parseReviewers, PROVIDERS } from "../src/config.mjs";
 
 test("reads the reviewers and ignores comments and empty lines", () => {
   const { reviewers, problems } = parseReviewers(
@@ -35,4 +36,10 @@ test("reads /review comments", () => {
   assert.equal(parseCommand("/reviewer"), null);
   assert.equal(parseCommand("please /review"), null);
   assert.equal(parseCommand(null), null);
+});
+
+test("every AI has an icon for its comment", () => {
+  for (const name of Object.keys(PROVIDERS)) {
+    assert.ok(existsSync(new URL(`../icons/${name}.png`, import.meta.url)), name);
+  }
 });

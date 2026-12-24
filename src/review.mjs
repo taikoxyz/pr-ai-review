@@ -45,7 +45,16 @@ async function readTexts(github, files, sha) {
   return texts;
 }
 
-export async function review({ provider, model, number, key, github, askOptions, summary }) {
+export async function review({
+  provider,
+  model,
+  number,
+  key,
+  github,
+  askOptions,
+  summary,
+  others = [],
+}) {
   const { label } = PROVIDERS[provider];
   const pr = await github.pull(number);
   if (pr.draft || pr.state !== "open") {
@@ -53,6 +62,7 @@ export async function review({ provider, model, number, key, github, askOptions,
     return;
   }
   const sha = pr.head.sha;
+  const fork = pr.head.repo?.full_name !== pr.base.repo.full_name;
 
   async function publish(renderBody) {
     const existing = (await github.comments(number)).find(
@@ -78,7 +88,7 @@ export async function review({ provider, model, number, key, github, askOptions,
     const texts = await readTexts(github, included, sha);
     const prompt = buildPrompt({ pr, included, omitted, texts, guide });
     const answer = await ask(provider, { model, ...prompt }, { key, ...askOptions });
-    const body = renderReview({ provider, label, answer, sha, omitted });
+    const body = renderReview({ provider, label, answer, sha, omitted, others, fork });
     append(summary, body);
     result = () => body;
   } catch (error) {
@@ -86,7 +96,8 @@ export async function review({ provider, model, number, key, github, askOptions,
     console.log(error.message);
     const reason = explain(error, provider);
     warning(`${label}: ${reason}`);
-    result = (previous) => renderFailure({ provider, label, reason, sha, previous });
+    result = (previous) =>
+      renderFailure({ provider, label, reason, sha, previous, others, fork });
   }
   await publish(result);
 }
@@ -98,6 +109,7 @@ async function main(env) {
       model: env.MODEL,
       number: Number(env.PR_NUMBER),
       key: env.API_KEY,
+      others: (env.OTHERS ?? "").split(",").filter(Boolean),
       github: createGitHub({
         token: env.GITHUB_TOKEN,
         repo: env.GITHUB_REPOSITORY,

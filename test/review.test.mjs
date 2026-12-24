@@ -10,7 +10,7 @@ const HEAD = "a".repeat(40);
 const BASE = "b".repeat(40);
 
 /** A small GitHub with one pull request. */
-async function fakeGitHub(t, { draft = false, comments = [], guide } = {}) {
+async function fakeGitHub(t, { draft = false, comments = [], guide, from = "o/r" } = {}) {
   const files = [
     { filename: "src/A B.sol", status: "modified", patch: "@@ -1 +1 @@\n-old\n+new", changes: 2 },
     { filename: "src/New.sol", status: "added", patch: "@@ -0,0 +1 @@\n+hello", changes: 1 },
@@ -29,7 +29,8 @@ async function fakeGitHub(t, { draft = false, comments = [], guide } = {}) {
     }
     if (route === "pulls/5") {
       const pr = { number: 5, state: "open", draft, title: "Title", body: null };
-      return { body: { ...pr, head: { sha: HEAD }, base: { sha: BASE, ref: "main" } } };
+      const head = { sha: HEAD, repo: { full_name: from } };
+      return { body: { ...pr, head, base: { sha: BASE, ref: "main", repo: { full_name: "o/r" } } } };
     }
     if (route.startsWith("pulls/5/files")) return { body: files };
     if (route.startsWith("issues/5/comments")) return { body: comments };
@@ -40,12 +41,13 @@ async function fakeGitHub(t, { draft = false, comments = [], guide } = {}) {
   return { url, requests, comments, github: createGitHub({ token: "t", repo: "o/r", baseUrl: url }) };
 }
 
-const start = (gitHub, ai, provider = "claude") =>
+const start = (gitHub, ai, provider = "claude", others) =>
   review({
     provider,
     model: "m-1",
     number: 5,
     key: "k",
+    others,
     github: gitHub.github,
     askOptions: { url: ai.url, delaysMs: [] },
   });
@@ -61,7 +63,7 @@ test("reviews the diff with the full files and the rules of the base branch", as
   assert.doesNotMatch(messages[0].content, /@@ lock @@/);
   assert.equal(gitHub.comments.length, 1);
   const [{ body }] = gitHub.comments;
-  assert.match(body, /^<!-- ai-review:claude -->\n\n## AI review: Claude/);
+  assert.match(body, /^<!-- ai-review:claude -->\n\n## <img [^>]*\/icons\/claude\.png"[^>]*> Claude Review\n/);
   assert.match(body, /No problems found\./);
   assert.match(body, /Not reviewed: `yarn\.lock \(lock file\)`, `logo\.png/);
   assert.match(body, /commit aaaaaaa · 15 tokens in, 7 out/);
@@ -98,6 +100,27 @@ for (const provider of Object.keys(QUOTA)) {
     assert.match(body, /No problems found\./);
   });
 }
+
+test("a review tells how to ask the other AIs, also when it failed", async (t) => {
+  const others = ["claude", "openai"];
+  const answer = await serve(t, () => ({ body: ANSWERS.deepseek }));
+  const empty = await serve(t, () => QUOTA.deepseek[0]);
+  const text =
+    "Ask Claude or OpenAI for another one: add the label `review:claude` or `review:openai`, or comment `/review claude` or `/review openai`.";
+  const gitHub = await fakeGitHub(t);
+  for (const ai of [empty, answer, empty]) {
+    await start(gitHub, ai, "deepseek", others);
+    assert.equal(gitHub.comments[0].body.split(text).length, 2); // once
+  }
+  // A label does nothing on a pull request from a fork
+  const fork = await fakeGitHub(t, { from: "eve/r" });
+  await start(fork, answer, "deepseek", others);
+  assert.match(fork.comments[0].body, /another one: comment `\/review claude` or/);
+  // Nobody else to ask
+  const alone = await fakeGitHub(t);
+  await start(alone, answer, "deepseek");
+  assert.doesNotMatch(alone.comments[0].body, /Not satisfied/);
+});
 
 test("a pull request that became a draft is not sent to the AI", async (t) => {
   const gitHub = await fakeGitHub(t, { draft: true });

@@ -78,5 +78,6 @@ jobs:
           PR_NUMBER: ${{ needs.plan.outputs.number }}
           PROVIDER: ${{ matrix.reviewer.provider }}
           MODEL: ${{ matrix.reviewer.model }}
+          OTHERS: ${{ join(matrix.reviewer.others, ',') }}
           # Only the key of this AI
           API_KEY: ${{ secrets[matrix.reviewer.secret] }}

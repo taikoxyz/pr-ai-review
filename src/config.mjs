@@ -2,6 +2,9 @@
 //
 //   <provider> <auto|comment|off> <model> [private]
 
+/** A label asks for a review: this, then the name of the AI. */
+export const LABEL = "review:";
+
 export const PROVIDERS = {
   claude: { label: "Claude", secret: "ANTHROPIC_API_KEY" },
   openai: { label: "OpenAI", secret: "OPENAI_API_KEY" },

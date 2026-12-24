@@ -37,6 +37,8 @@ The variable and the secrets must be available to each repository that uses this
 - `/review`: every AI that is not `off`
 - `/review claude`: only that one; several names work too
 
+The review of an `auto` AI ends with a line that tells how to ask the `comment` AIs.
+
 ## When a review runs
 
 - Only on open pull requests that are ready for review. A draft is never reviewed, not even with a label or `/review`. Marking it as ready starts the `auto` reviews.
@@ -94,3 +96,5 @@ What the AIs should know about the repository goes into `.github/ai-review.md`. 
 ## Development
 
 Plain Node.js without packages. Run the tests with `node --test`.
+
+`icons/` holds the pictures in the titles of the comments, one `<provider>.png` for each AI. The logos come from [lobehub/lobe-icons](https://github.com/lobehub/lobe-icons) (MIT) and belong to their companies. Don't move or rename the files: comments that are already posted load them from `main`.

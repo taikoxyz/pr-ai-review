@@ -1,10 +1,9 @@
 // Decides which AIs review this event. Runs before any job that sees an API key.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { parseCommand, parseReviewers } from "./config.mjs";
+import { LABEL, parseCommand, parseReviewers } from "./config.mjs";
 import { GitHubError, append, createGitHub, notice, warning } from "./github.mjs";
 
-const LABEL = "review:";
 const NOTHING = (reason) => ({ reviewers: [], reason });
 
 export async function plan({ eventName, event, config, github }) {
@@ -12,7 +11,13 @@ export async function plan({ eventName, event, config, github }) {
   const allowed = reviewers.filter(
     (r) => r.mode !== "off" && (r.allowPrivate || !event.repository.private),
   );
-  const done = (result) => ({ problems, ...result });
+  // The review of an AI that runs by itself tells people which others they can ask.
+  const others = allowed.filter((r) => r.mode === "comment").map((r) => r.provider);
+  const done = (result) => ({
+    problems,
+    ...result,
+    reviewers: result.reviewers.map((r) => (r.mode === "auto" ? { ...r, others } : r)),
+  });
 
   // Names after "review:" or /review that match no AI are reported, not ignored.
   const checkNames = (names, prefix) => {
