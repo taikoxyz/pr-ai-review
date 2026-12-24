@@ -1,4 +1,6 @@
 // One comment per AI on each pull request, updated in place.
+import { LABEL, PROVIDERS } from "./config.mjs";
+
 const BODY = "<!-- ai-review:body -->";
 const ICONS = "https://raw.githubusercontent.com/taikoxyz/pr-ai-review/main/icons";
 const MAX_REVIEW = 60_000; // GitHub allows 65,536 characters
@@ -25,7 +27,19 @@ export function render({ provider, label, notes = [], body }) {
   ].join("\n\n");
 }
 
-export function renderReview({ provider, label, answer, sha, omitted }) {
+/** Tells how to ask the other AIs for a review. */
+function hint(others, fork) {
+  if (!others.length) return "";
+  const list = (items) => new Intl.ListFormat("en", { type: "disjunction" }).format(items);
+  const labels = list(others.map((name) => `\`${LABEL}${name}\``));
+  const commands = list(others.map((name) => `\`/review ${name}\``));
+  // A label does nothing on a pull request from a fork.
+  const how = fork ? `comment ${commands}` : `add the label ${labels}, or comment ${commands}`;
+  const names = list(others.map((name) => PROVIDERS[name].label));
+  return `---\n\n**Not satisfied with this review?** Ask ${names} for another one: ${how}. This needs write access.`;
+}
+
+export function renderReview({ provider, label, answer, sha, omitted, others = [], fork }) {
   const notes = [];
   let text = sanitize(answer.text);
   if (text.length > MAX_REVIEW) {
@@ -41,17 +55,17 @@ export function renderReview({ provider, label, answer, sha, omitted }) {
   }
   const count = (n) => (n === undefined ? "?" : n.toLocaleString("en-US"));
   const footer = `<sub>\`${answer.model}\` · commit ${sha.slice(0, 7)} · ${count(answer.input)} tokens in, ${count(answer.output)} out · comment \`/review ${provider}\` to run it again</sub>`;
-  return render({ provider, label, notes, body: `${text}\n\n${footer}` });
+  return render({ provider, label, notes, body: [text, hint(others, fork), footer].filter(Boolean).join("\n\n") });
 }
 
 /** A failed run keeps the last review, and says that it is older. */
-export function renderFailure({ provider, label, reason, sha, previous }) {
+export function renderFailure({ provider, label, reason, sha, previous, others = [], fork }) {
   const old = previous?.split(BODY)[1]?.trim();
   const kept = old ? " The review below is from an earlier run." : "";
   return render({
     provider,
     label,
     notes: [`No review of commit ${sha.slice(0, 7)}: ${reason}${kept}`],
-    body: old,
+    body: old || hint(others, fork),
   });
 }

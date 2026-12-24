@@ -44,6 +44,18 @@ test("a push starts the reviewers that are set to auto, also in a repository tha
   assert.equal(result.number, 5);
 });
 
+test("only a reviewer that is set to auto names the ones that wait for a request", async () => {
+  const { reviewers } = await comment("/review");
+  assert.deepEqual(
+    reviewers.map((r) => [r.provider, r.others]),
+    [["deepseek", ["claude", "openai"]], ["claude", undefined], ["openai", undefined]],
+  );
+  // Without `private`, an AI is not offered in a private repository
+  const text = config.replace("auto a", "auto a private");
+  const event = { action: "synchronize", pull_request: pull(), repository: { private: true } };
+  assert.deepEqual((await run("pull_request", event, { text })).reviewers[0].others, ["claude"]);
+});
+
 test("a draft is not reviewed, not even with /review", async () => {
   assert.deepEqual(names(await onPull({ draft: true })), []);
   assert.deepEqual(names(await comment("/review", { pr: pull({ draft: true }) })), []);

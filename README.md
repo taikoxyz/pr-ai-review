@@ -37,6 +37,8 @@ The variable and the secrets must be available to each repository that uses this
 - `/review`: every AI that is not `off`
 - `/review claude`: only that one; several names work too
 
+The review of an `auto` AI ends with a line that tells how to ask the `comment` AIs.
+
 ## When a review runs
 
 - Only on open pull requests that are ready for review. A draft is never reviewed, not even with a label or `/review`. Marking it as ready starts the `auto` reviews.
