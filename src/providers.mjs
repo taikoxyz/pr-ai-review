@@ -6,13 +6,10 @@ import https from "node:https";
 import { setTimeout as sleep } from "node:timers/promises";
 import { PROVIDERS } from "./config.mjs";
 
-const MAX_OUTPUT_TOKENS = 64_000;
 // Thinking counts too. With 64,000, DeepSeek at times used all of it to think and wrote no review.
-const DEEPSEEK_MAX_OUTPUT_TOKENS = 150_000;
-
-// DeepSeek writes about 70 tokens a second, so its whole output takes up to 36 minutes.
-const BUDGET_MS = { deepseek: 45 * 60_000 };
-const DEFAULT_BUDGET_MS = 25 * 60_000;
+// 128,000 is the most that the Claude and OpenAI models allow. DeepSeek writes about 70 tokens a
+// second, so the 25 minutes in ask() can end before it reaches its limit.
+const MAX_OUTPUT_TOKENS = { claude: 128_000, openai: 128_000, deepseek: 150_000 };
 
 /** kind: quota, auth, declined, timeout, length or other */
 export class ProviderError extends Error {
@@ -63,7 +60,7 @@ const API = {
       model,
       system,
       messages: [{ role: "user", content: user }],
-      max_tokens: MAX_OUTPUT_TOKENS,
+      max_tokens: MAX_OUTPUT_TOKENS.claude,
       thinking: { type: "adaptive" },
       output_config: { effort: "high" },
       // If a safety classifier declines the request, the API runs it on another Claude model.
@@ -100,7 +97,7 @@ const API = {
       model,
       instructions: system,
       input: user,
-      max_output_tokens: MAX_OUTPUT_TOKENS,
+      max_output_tokens: MAX_OUTPUT_TOKENS.openai,
       reasoning: { effort: "high" },
       store: false,
       stream: true,
@@ -137,7 +134,7 @@ const API = {
         { role: "system", content: system },
         { role: "user", content: user },
       ],
-      max_tokens: DEEPSEEK_MAX_OUTPUT_TOKENS,
+      max_tokens: MAX_OUTPUT_TOKENS.deepseek,
       stream: true,
       stream_options: { include_usage: true },
     }),
@@ -241,8 +238,7 @@ async function attempt(provider, request, { key, url, signal }) {
 
 /** Asks the provider for a review. Throws only a ProviderError. */
 export async function ask(provider, request, options) {
-  const { key, delaysMs = [5_000, 30_000] } = options;
-  const budgetMs = options.budgetMs ?? BUDGET_MS[provider] ?? DEFAULT_BUDGET_MS;
+  const { key, budgetMs = 25 * 60_000, delaysMs = [5_000, 30_000] } = options;
   const url = options.url ?? API[provider].url;
   if (!key) throw new ProviderError("auth", `${PROVIDERS[provider].secret} is not set`);
   const signal = AbortSignal.timeout(budgetMs);
