@@ -6,9 +6,12 @@ import https from "node:https";
 import { setTimeout as sleep } from "node:timers/promises";
 import { PROVIDERS } from "./config.mjs";
 
-const MAX_OUTPUT_TOKENS = 64_000;
+// Thinking counts too. With 64,000, DeepSeek at times used all of it to think and wrote no review.
+// 128,000 is the most that the Claude and OpenAI models allow. DeepSeek writes about 70 tokens a
+// second, so the 30 minutes in ask() end before it reaches its limit.
+const MAX_OUTPUT_TOKENS = { claude: 128_000, openai: 128_000, deepseek: 256_000 };
 
-/** kind: quota, auth, declined, timeout or other */
+/** kind: quota, auth, declined, timeout, length or other */
 export class ProviderError extends Error {
   constructor(kind, message, { retryable = false, retryAfter } = {}) {
     // The message ends up in a log that may be public.
@@ -57,7 +60,7 @@ const API = {
       model,
       system,
       messages: [{ role: "user", content: user }],
-      max_tokens: MAX_OUTPUT_TOKENS,
+      max_tokens: MAX_OUTPUT_TOKENS.claude,
       thinking: { type: "adaptive" },
       output_config: { effort: "high" },
       // If a safety classifier declines the request, the API runs it on another Claude model.
@@ -94,7 +97,7 @@ const API = {
       model,
       instructions: system,
       input: user,
-      max_output_tokens: MAX_OUTPUT_TOKENS,
+      max_output_tokens: MAX_OUTPUT_TOKENS.openai,
       reasoning: { effort: "high" },
       store: false,
       stream: true,
@@ -131,7 +134,7 @@ const API = {
         { role: "system", content: system },
         { role: "user", content: user },
       ],
-      max_tokens: MAX_OUTPUT_TOKENS,
+      max_tokens: MAX_OUTPUT_TOKENS.deepseek,
       stream: true,
       stream_options: { include_usage: true },
     }),
@@ -221,7 +224,8 @@ async function attempt(provider, request, { key, url, signal }) {
   }
   if (state.stop === "declined") throw new ProviderError("declined", "the model declined");
   if (!state.text.trim()) {
-    throw new ProviderError("other", `the model returned no text (stopped at: ${state.stop})`);
+    const kind = state.stop === "length" ? "length" : "other";
+    throw new ProviderError(kind, `the model returned no text (stopped at: ${state.stop})`);
   }
   return {
     text: state.text.trim(),
@@ -234,7 +238,7 @@ async function attempt(provider, request, { key, url, signal }) {
 
 /** Asks the provider for a review. Throws only a ProviderError. */
 export async function ask(provider, request, options) {
-  const { key, budgetMs = 25 * 60_000, delaysMs = [5_000, 30_000] } = options;
+  const { key, budgetMs = 30 * 60_000, delaysMs = [5_000, 30_000] } = options;
   const url = options.url ?? API[provider].url;
   if (!key) throw new ProviderError("auth", `${PROVIDERS[provider].secret} is not set`);
   const signal = AbortSignal.timeout(budgetMs);

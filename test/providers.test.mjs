@@ -84,6 +84,37 @@ test("a refusal is an error, a full output is marked", async (t) => {
   assert.equal((await call("openai", openai.url)).truncated, true);
 });
 
+for (const [provider, limit, body] of [
+  [
+    "claude",
+    { max_tokens: 128_000 },
+    sse({ type: "message_delta", delta: { stop_reason: "max_tokens" } }, { type: "message_stop" }),
+  ],
+  [
+    "openai",
+    { max_output_tokens: 128_000 },
+    sse({
+      type: "response.incomplete",
+      response: { incomplete_details: { reason: "max_output_tokens" } },
+    }),
+  ],
+  [
+    "deepseek",
+    { max_tokens: 256_000 },
+    sse(
+      { choices: [{ delta: { reasoning_content: "secret thoughts" } }] },
+      { choices: [{ delta: {}, finish_reason: "length" }] },
+    ),
+  ],
+]) {
+  test(`${provider}: an output used up by thinking is recognized and not tried again`, async (t) => {
+    const { url, requests } = await serve(t, () => ({ body }));
+    await assert.rejects(call(provider, url), { kind: "length" });
+    assert.equal(requests.length, 1);
+    assert.partialDeepStrictEqual(requests[0].body, limit);
+  });
+}
+
 test("gives up when the time is over", async (t) => {
   const { url } = await serve(t, () => ({ status: 503 }));
   await assert.rejects(call("claude", url, { budgetMs: 100, delaysMs: [5000] }), { kind: "timeout" });
