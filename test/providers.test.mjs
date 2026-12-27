@@ -84,6 +84,18 @@ test("a refusal is an error, a full output is marked", async (t) => {
   assert.equal((await call("openai", openai.url)).truncated, true);
 });
 
+test("deepseek: an output used up by thinking is recognized and not tried again", async (t) => {
+  const { url, requests } = await serve(t, () => ({
+    body: sse(
+      { choices: [{ delta: { reasoning_content: "secret thoughts" } }] },
+      { choices: [{ delta: {}, finish_reason: "length" }] },
+    ),
+  }));
+  await assert.rejects(call("deepseek", url), { kind: "length" });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].body.max_tokens, 150_000);
+});
+
 test("gives up when the time is over", async (t) => {
   const { url } = await serve(t, () => ({ status: 503 }));
   await assert.rejects(call("claude", url, { budgetMs: 100, delaysMs: [5000] }), { kind: "timeout" });

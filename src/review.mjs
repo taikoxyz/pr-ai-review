@@ -21,6 +21,8 @@ function explain(error, provider) {
       return `the model declined to review this change.`;
     case "timeout":
       return `${label} did not finish in time.`;
+    case "length":
+      return `the model reached its output limit before it wrote a review. To try again, comment \`/review ${provider}\`.`;
     default:
       return `the ${label} API returned an error. The log of this job has the details.`;
   }

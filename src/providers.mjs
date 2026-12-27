@@ -7,8 +7,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { PROVIDERS } from "./config.mjs";
 
 const MAX_OUTPUT_TOKENS = 64_000;
+// Thinking counts too. With 64,000, DeepSeek at times used all of it to think and wrote no review.
+const DEEPSEEK_MAX_OUTPUT_TOKENS = 150_000;
 
-/** kind: quota, auth, declined, timeout or other */
+// DeepSeek writes about 70 tokens a second, so its whole output takes up to 36 minutes.
+const BUDGET_MS = { deepseek: 45 * 60_000 };
+const DEFAULT_BUDGET_MS = 25 * 60_000;
+
+/** kind: quota, auth, declined, timeout, length or other */
 export class ProviderError extends Error {
   constructor(kind, message, { retryable = false, retryAfter } = {}) {
     // The message ends up in a log that may be public.
@@ -131,7 +137,7 @@ const API = {
         { role: "system", content: system },
         { role: "user", content: user },
       ],
-      max_tokens: MAX_OUTPUT_TOKENS,
+      max_tokens: DEEPSEEK_MAX_OUTPUT_TOKENS,
       stream: true,
       stream_options: { include_usage: true },
     }),
@@ -221,7 +227,8 @@ async function attempt(provider, request, { key, url, signal }) {
   }
   if (state.stop === "declined") throw new ProviderError("declined", "the model declined");
   if (!state.text.trim()) {
-    throw new ProviderError("other", `the model returned no text (stopped at: ${state.stop})`);
+    const kind = state.stop === "length" ? "length" : "other";
+    throw new ProviderError(kind, `the model returned no text (stopped at: ${state.stop})`);
   }
   return {
     text: state.text.trim(),
@@ -234,7 +241,8 @@ async function attempt(provider, request, { key, url, signal }) {
 
 /** Asks the provider for a review. Throws only a ProviderError. */
 export async function ask(provider, request, options) {
-  const { key, budgetMs = 25 * 60_000, delaysMs = [5_000, 30_000] } = options;
+  const { key, delaysMs = [5_000, 30_000] } = options;
+  const budgetMs = options.budgetMs ?? BUDGET_MS[provider] ?? DEFAULT_BUDGET_MS;
   const url = options.url ?? API[provider].url;
   if (!key) throw new ProviderError("auth", `${PROVIDERS[provider].secret} is not set`);
   const signal = AbortSignal.timeout(budgetMs);

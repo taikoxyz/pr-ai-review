@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { sanitize } from "../src/comment.mjs";
 import { createGitHub } from "../src/github.mjs";
 import { review } from "../src/review.mjs";
-import { ANSWERS, QUOTA, serve } from "./helpers.mjs";
+import { ANSWERS, QUOTA, serve, sse } from "./helpers.mjs";
 
 const HEAD = "a".repeat(40);
 const BASE = "b".repeat(40);
@@ -100,6 +100,14 @@ for (const provider of Object.keys(QUOTA)) {
     assert.match(body, /No problems found\./);
   });
 }
+
+test("an output used up by thinking is not reported as an API error", async (t) => {
+  const gitHub = await fakeGitHub(t);
+  const full = await serve(t, () => ({ body: sse({ choices: [{ delta: {}, finish_reason: "length" }] }) }));
+  await start(gitHub, full, "deepseek");
+  assert.match(gitHub.comments[0].body, /reached its output limit before it wrote a review/);
+  assert.doesNotMatch(gitHub.comments[0].body, /API returned an error/);
+});
 
 test("a review tells how to ask the other AIs, also when it failed", async (t) => {
   const others = ["claude", "openai"];
