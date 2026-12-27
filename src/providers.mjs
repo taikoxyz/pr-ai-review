@@ -8,7 +8,7 @@ import { PROVIDERS } from "./config.mjs";
 
 // Thinking counts too. With 64,000, DeepSeek at times used all of it to think and wrote no review.
 // 128,000 is the most that the Claude and OpenAI models allow. DeepSeek writes about 70 tokens a
-// second, so the 25 minutes in ask() end before it reaches its limit.
+// second, so the 30 minutes in ask() end before it reaches its limit.
 const MAX_OUTPUT_TOKENS = { claude: 128_000, openai: 128_000, deepseek: 256_000 };
 
 /** kind: quota, auth, declined, timeout, length or other */
@@ -238,7 +238,7 @@ async function attempt(provider, request, { key, url, signal }) {
 
 /** Asks the provider for a review. Throws only a ProviderError. */
 export async function ask(provider, request, options) {
-  const { key, budgetMs = 25 * 60_000, delaysMs = [5_000, 30_000] } = options;
+  const { key, budgetMs = 30 * 60_000, delaysMs = [5_000, 30_000] } = options;
   const url = options.url ?? API[provider].url;
   if (!key) throw new ProviderError("auth", `${PROVIDERS[provider].secret} is not set`);
   const signal = AbortSignal.timeout(budgetMs);
