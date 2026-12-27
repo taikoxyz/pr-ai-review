@@ -100,7 +100,7 @@ for (const [provider, limit, body] of [
   ],
   [
     "deepseek",
-    { max_tokens: 150_000 },
+    { max_tokens: 256_000 },
     sse(
       { choices: [{ delta: { reasoning_content: "secret thoughts" } }] },
       { choices: [{ delta: {}, finish_reason: "length" }] },

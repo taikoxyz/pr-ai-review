@@ -8,8 +8,8 @@ import { PROVIDERS } from "./config.mjs";
 
 // Thinking counts too. With 64,000, DeepSeek at times used all of it to think and wrote no review.
 // 128,000 is the most that the Claude and OpenAI models allow. DeepSeek writes about 70 tokens a
-// second, so the 25 minutes in ask() can end before it reaches its limit.
-const MAX_OUTPUT_TOKENS = { claude: 128_000, openai: 128_000, deepseek: 150_000 };
+// second, so the 25 minutes in ask() end before it reaches its limit.
+const MAX_OUTPUT_TOKENS = { claude: 128_000, openai: 128_000, deepseek: 256_000 };
 
 /** kind: quota, auth, declined, timeout, length or other */
 export class ProviderError extends Error {
